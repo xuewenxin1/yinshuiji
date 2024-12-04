@@ -19,7 +19,7 @@
 #include "queue.h"
 #include "list.h"
 
-
+/*LJC */
 static TaskHandle_t xHandleTaskKeyToggle = NULL;
 static TaskHandle_t xHandleTaskWeightTest = NULL;
 static TaskHandle_t xHandleTaskJudgeTest = NULL;
