@@ -19,6 +19,7 @@
 #include "queue.h"
 #include "list.h"
 
+/* Liu Jin chi. */
 
 static TaskHandle_t xHandleTaskKeyToggle = NULL;
 static TaskHandle_t xHandleTaskWeightTest = NULL;
