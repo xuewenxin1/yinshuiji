@@ -1152,10 +1152,11 @@ uint8_t LED_Weight_Check(void)
 /* --------------------------------------------------------------------------
  * 饮水窗（DRINK_ALG_VER）：差分为正=变轻；死区静稳结算
  *   V8：2s×20 点；V9：5s×2 点（仅邻点差分，无需 40s 长窗）
- * 间歇/感应：PA12 边沿清窗并禁采 DRINK_PUMP_BLANK_MS；且需稳定满
- * DRINK_PUMP_STABLE_MS 才采样（压泵启停扰秤误报）。
+ * 仅间歇：PA12 边沿清窗并禁采 DRINK_PUMP_BLANK_MS；且需稳定满
+ * DRINK_PUMP_STABLE_MS 才采样（压间歇 6min 开停扰秤误报）。
+ * 感应不加门闩：喝水常跟出水同时发生，禁采会导致难上报。
  * -------------------------------------------------------------------------- */
-/* 泵边沿后禁采；稳定满此时长才允许采（间歇 6min 周期误报） */
+/* 泵边沿后禁采；稳定满此时长才允许采（仅间歇） */
 #define DRINK_PUMP_BLANK_MS    20000u
 #define DRINK_PUMP_STABLE_MS   15000u
 #if (DRINK_ALG_VER == 9)
@@ -1865,9 +1866,8 @@ void drink_detection_reset(void)
 }
 
 /*
- * 间歇/感应：跟踪 PA12。
- * 边沿 → 清饮水窗并进入禁采；禁采期内不采样。
- * 另：PA12 需连续不变满 STABLE_MS 才允许采（与禁采叠加，取更严）。
+ * 仅间歇跟踪 PA12（12.18）：边沿 → 清窗禁采；稳满 STABLE_MS 才采。
+ * 感应/持续：直接放行，不卡门闩。
  */
 static uint8_t drink_pump_gate_ok(uint32_t now_ms)
 {
@@ -1877,8 +1877,7 @@ static uint8_t drink_pump_gate_ok(uint32_t now_ms)
 	uint8_t pump_on;
 	uint8_t gated;
 
-	gated = ((key_mach_flag == interval_Mode) ||
-	         (key_mach_flag == induction_Mode)) ? 1u : 0u;
+	gated = (key_mach_flag == interval_Mode) ? 1u : 0u;
 	if(gated == 0u) {
 		s_last_pump = 0xFFu;
 		return 1u;
