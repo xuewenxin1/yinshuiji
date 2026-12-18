@@ -28,7 +28,6 @@
 #include "mcu_api.h"
 #include "apm32f0xx.h"
 
-
 //=============================================================================
 //定义常量
 //如果编译发生错误: #40: expected an identifier  DISABLE = 0, 类似这样的错误提示，可以包含头文件 #include "stm32f1xx.h" 来解决

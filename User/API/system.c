@@ -20,6 +20,7 @@
 #define SYSTEM_GLOBAL
 
 #include "wifi.h"
+#include "system.h"
 
 extern const DOWNLOAD_CMD_S download_cmd[];
 
@@ -476,7 +477,8 @@ void data_handle(unsigned short offset)
         break;
     
         case STATE_QUERY_CMD:                                   //状态查询
-            all_data_update();                               
+            all_data_update();         
+						open_module_reset_state_serve();
         break;
     
 #ifdef SUPPORT_MCU_FIRM_UPDATE
@@ -680,10 +682,14 @@ void data_handle(unsigned short offset)
 #endif
         
 #ifdef MODULE_EXPANDING_SERVICE_ENABLE
-        case MODULE_EXTEND_FUN_CMD:                             //模块拓展服务
+        case MODULE_EXTEND_FUN_CMD: 
+					//模块拓展服务
             total_len = (wifi_data_process_buf[offset + LENGTH_HIGH] << 8) | wifi_data_process_buf[offset + LENGTH_LOW];
             open_module_time_serve_result((unsigned char *)(wifi_data_process_buf + offset + DATA_START), total_len);
         break;
+				case Factory_settings_reset:
+				break;
+					  
 #endif
 
 #ifdef BLE_RELATED_FUNCTION_ENABLE

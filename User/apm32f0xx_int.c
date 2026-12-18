@@ -77,13 +77,7 @@
  * @note
  */
  
- void USART2_IRQHandler(void)
- {
-	 
-//	USART_Receive_Isr();
-//	 USART_Send_Isr();
- }
- 
+
  
 void USART1_IRQHandler(void)
 {

@@ -2,7 +2,7 @@
 #include "mcu_api.h"
 #include "wifi.h"
 
-void USART1_Init(void)
+void USART1_Init(void)                  //用于涂鸦模组
 {
 		GPIO_Config_T gpioConfig;
     USART_Config_T usartConfigStruct;
@@ -31,18 +31,19 @@ void USART1_Init(void)
     usartConfigStruct.wordLength = USART_WORD_LEN_8B;    
     USART_Config(USART1, &usartConfigStruct);
 		
-		
+		 NVIC_EnableIRQRequest(USART1_IRQn, 1);
     USART_EnableInterrupt(USART1, USART_INT_RXBNEIE);
-    NVIC_EnableIRQRequest(USART1_IRQn, 2);
+   
 		
     /* Enable USART */
     USART_Enable(USART1);
 		USART_ClearIntFlag(USART1,USART_FLAG_RXBNE);
+		USART_ClearStatusFlag(USART1,USART_FLAG_RXBNE);
 
 
 }
 
-void USART2_Init(void)
+void USART2_Init(void)             //用于调试
 {
 			GPIO_Config_T GPIO_ConfigStruct;
     USART_Config_T USART_ConfigStruct;
@@ -73,12 +74,8 @@ void USART2_Init(void)
 
     USART_Config(USART2, &USART_ConfigStruct);
 
-    /* Configure the USART (USART2) Interrupt */
-//    USART_EnableInterrupt(USART2, USART_INT_RXBNEIE);
-//    NVIC_EnableIRQRequest(USART2_IRQn, 2);
-
-    /* Enable the USART (USART2) */
     USART_Enable(USART2);
+		USART_ClearStatusFlag(USART2,USART_FLAG_RXBNE);
 		USART_ClearIntFlag(USART2,USART_FLAG_RXBNE);
 }
 
@@ -86,11 +83,12 @@ void USART2_Init(void)
 
 /***************串口1发送函数********************/
 
-void USART_Write(int dat)
+void USART_Write(uint8_t dat)
 {
-			while (USART_ReadStatusFlag(USART1, USART_FLAG_TXBE) == RESET)
-			;
-			USART_TxData(USART1, (uint8_t)dat);
+
+			USART_TxData(USART1, (uint8_t)dat);                //发送函数，放在涂鸦接口函数中
+		while (USART_ReadStatusFlag(USART1, USART_FLAG_TXC) == RESET);
+
 }
 
 /*!
@@ -104,14 +102,16 @@ void USART_Write(int dat)
  */
 void USART_Receive_Isr(void)
 {
-    uint8_t dat;
-	if (USART_ReadStatusFlag(USART1, USART_FLAG_RXBNE) == SET)
-    {
-        dat = (uint8_t)USART_RxData(USART1);
-				uart_receive_input(dat);
-			USART_ClearIntFlag(USART1,USART_FLAG_RXBNE);
-//		printf("%x",dat);
+	if (USART_ReadStatusFlag(USART1, USART_FLAG_RXBNE) != RESET)
+    {		
+			USART_ClearStatusFlag(USART1,USART_FLAG_RXBNE);        //清除接受空闲标志位
+			
+			uart_receive_input((uint8_t)USART_RxData(USART1));   //涂鸦串口接收函数
+			
+
+					
     }
+			USART_ClearStatusFlag(USART1,USART_FLAG_OVRE);  //清除错误标志位
 }
 
 

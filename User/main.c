@@ -12,152 +12,206 @@
 #include "RTC.h"
 #include "key.h"
 #include "flash.h"
-
-/* FreeRTOS includes */
+#include "main.h"
 #include "FreeRTOS.h"
 #include "task.h"
 #include "queue.h"
 #include "list.h"
 
-/*LJC */
 static TaskHandle_t xHandleTaskKeyToggle = NULL;
 static TaskHandle_t xHandleTaskWeightTest = NULL;
 static TaskHandle_t xHandleTaskJudgeTest = NULL;
-
+static TaskHandle_t xHandleTaskTaskTest = NULL;
 static void UserTaskCreate(void);
 
 void vTaskKeyToggle(void* pvParameters);
 void vTaskAWeightTest(void* pvParameters);
 void vTaskAJudgeTest(void* pvParameters);
-
+void vTaskTest(void* pvParameters);
 
 int main(void)
-{   
+{
 	SCB->VTOR = FMC_BASE | 0x1800;
-	USART1_Init();       //wifi串口初始化  波特率均为9600
-	USART2_Init();	     // 调试串口初始化  
-	printf("154\r\n");
-	LED_Init();           //led灯初始化
-	AIP_GPIO_Init();        // 灯带引脚初始化
-	AIP33624_Init();        // 数码管初始化
-	LED_Water_Wight(10);    //显示灯的数量	
+	USART1_Init();
+	USART2_Init();
+	LED_Init();
+	AIP_GPIO_Init();
+	AIP33624_Init();
+	LED_Control(1);
+	/* 颜色已是日光默认；完整 apply 等 TMR 初始化后再做 */
 	delay_ms(200);
-	        
-	Waterpump_Init();       //水泵初始化
-	wifi_protocol_init();   //WiFi初始化
-	HX710C_Init();          //称重模块初始化
-	APM_MINI_TMR14_Init();  //定时器14初始化
-	APM_MINI_TMR3_Init();   //定时器3初始化
-	APM_MINI_TMR6_Init();   //定时器6初始化
-	
-	RTC_Init();            //RTC初始化
-	DMA_Init();         //DMA通道初始化
-	ADC_Init();         //ADC初始化
-	ADC_StartConversion();  //ADC启动转化命令
-	WIFI_EN(1);         //开启WIFI
-	Key_Init();        //按键初始化
-	Read_B_K_Cali();       //读取水量跟K的值以及更换剩余天数
-	
-/*************flash********************************************/
-//	float fdata = 3.15415;
-//	u32 Date_F =989;
-//	u32 user_data;
-//	u8 filter_time = 10;
-//	u8 Pure_time = 11;
-//	u8 Clear_time_report =12;
-//	
-//	EarseFlash_1K(User_Data);//擦除数据
-//	WriteFlash(User_Data,(uint8_t *)&Date_F,4);//写入指定的数据
-//	WriteFlash(User_Data+4,(uint8_t *)&fdata,4);//写入指定的数据
-//	WriteFlash(User_Data+8,(uint8_t *)&filter_time,4);//写入
-//	WriteFlash(User_Data+12,(uint8_t *)&Pure_time,4);//写入
-//	WriteFlash(User_Data+16,(uint8_t *)&Clear_time_report,4);//写入
 
-//	
-//	user_data = ReadFlashTest(User_Data);
-//	printf("user_data = %d\r\n",user_data);
-//	printf("user= %f\r\n", ReadFlash(User_Data+4));
-//	printf("filter_time=%d\r\n",ReadFlashTest(User_Data+4+4));
-//	printf("Pure_time=%d\r\n",ReadFlashTest(User_Data+12));
-//	printf("Clear_time_report= %d\r\n",ReadFlashTest(User_Data+16));
-/************************************************************/
+	Waterpump_Init();
+	wifi_protocol_init();
+	HX710C_Init();
+	APM_MINI_TMR14_Init(4800-1);
+	TMR3_PWM_Init();
+	APM_MINI_TMR6_Init();
+
+	RTC_Init();
+	DMA_Init();
+	ADC_Init();
+	ADC_StartConversion();
+
+	WIFI_EN(1);
+	Key_Init();
+
+	Read_B_K_Cali();
+	consumable_flash_load(); /* 耗材独立 Flash，覆盖称重记录里的旧天数镜像 */
+	
+	/* 上电灯带/WiFi 指示灯与日光模式一致，WiFi 灯先常亮 */
+	apply_daytime_mode();
+	Set_Indicator_Brightness(0); /* PWM 0=亮 */
+	alarm_power_on_check(); /* 上电先无故障并点水位灯，调度后再检缺水/滤芯 */
 	UserTaskCreate();
-  vTaskStartScheduler();
- 
-    while(1)
-    {
-			
-//		ADC_MultiChannelPolling();	 //ADC采集电压
-			
-    }
-		
+#if TEST_LOG || DBG_LIVE_WT_PRINT
+	printf("\r\n==== boot drink=v%d led_strip_ver=%d mode=%d pause=%d pct=%d ====\r\n",
+	       (int)DRINK_ALG_VER,
+	       (int)LED_STRIP_DRV_VER,
+	       (int)key_mach_flag, (int)switch_1_flag,
+	       (int)current_percent);
+#endif
+	vTaskStartScheduler();
 }
-
 
 static void UserTaskCreate(void)
 {
-    xTaskCreate(vTaskKeyToggle,
-                "TaskKeyToggle",
-                256,
-                NULL,
-                2,
-                &xHandleTaskKeyToggle);
-
-    xTaskCreate(vTaskAWeightTest,
-                "TaskWeightTest",
-                128,
-                NULL,
-                1,
-                &xHandleTaskWeightTest);
-	 xTaskCreate(vTaskAJudgeTest,
-                "TaskJudgeTest",
-                128,
-                NULL,
-                0,
-                &xHandleTaskJudgeTest);
+	xTaskCreate(vTaskKeyToggle, "TaskKeyToggle", 128, NULL, 3, &xHandleTaskKeyToggle);
+	xTaskCreate(vTaskAWeightTest, "TaskWeightTest", 128, NULL, 2, &xHandleTaskWeightTest);
+	xTaskCreate(vTaskAJudgeTest, "TaskJudgeTest", 128, NULL, 1, &xHandleTaskJudgeTest);
+	xTaskCreate(vTaskTest, "vTaskTest", 128, NULL, 0, &xHandleTaskTaskTest);
 }
-
-
 
 void vTaskKeyToggle(void* pvParameters)
 {
-	while(1)
-    {	
-
-			Key_Tick();     //判断按键标志位
-			HALL_Cheek();	  //按键操作
-			wifi_uart_service();   //WiFi需要在循环中一直调用
-			WIFI_LED(mcu_get_wifi_work_state());  //WiFi配网指示灯
-			vTaskDelay(15);
-		}
-		
+	while(1) {
+		wifi_uart_service();
+		WIFI_LED(mcu_get_wifi_work_state());
+		Key_Check();
+		led_strip_service();
+		vTaskDelay(20);
+	}
 }
-
+extern uint8_t g_2min_refresh_flag;
+extern uint8_t Storage_flag;
+extern uint8_t clean_module_flag;
 void vTaskAWeightTest(void* pvParameters)
 {
-	while(1)
-    {	
-			Calc_flash();        //校准
-			wifi_uart_service();   //WiFi需要在循环中一直调用
-			timer_day_report();    //更新剩余天数
-
-			vTaskDelay(1000);
+	while(1) {
+		Calc_flash();
+		Pump_Logic();
+		Timer_Cali_pump();
+		timer_day_report();
+		evap_inventory_poll(); /* 蒸发 pending：正常则扣 1h 并清位 */
+		
+		/* 2 分钟刷新：真正画完再清标志，避免提前消费 */
+		if (g_2min_refresh_flag) {
+				if (Calc_flag == _Cali_Null &&
+						led_show_get() == LED_SHOW_WATER &&
+						!is_red_led_flag &&
+						clean_state == WATERPUR_IDLE &&
+						Storage_flag == 0u &&
+						clean_module_flag == 0u &&
+						(alarm_need_red_led(current_alarm_status) == 0u))
+						{
+								LED_NUM_VALL = LED_Weight_Check();
+								LED_Water_Wight(LED_NUM_VALL);
+								g_2min_refresh_flag = 0;
+						}
 		}
-}
-
-
+		vTaskDelay(900);
+	}
+} 
 void vTaskAJudgeTest(void* pvParameters)
 {
-	while(1)
-    {		
-			Write_K_B_clac();        //存flash
-			Judge_drink_weight();    //饮水量上报
-			vTaskDelay(3000);
-		}
+	while(1) {
+		LED_switch();
+		Write_K_B_clac(); /* CHANGE(Flash 事件落盘)：消费事件 Write_flag，清洗中会推迟 */
+		ADC_Cali_Water_pur();
+		ADC_Pump_Sense_Debug_Poll(); /* 临时：PA0 泵在位电压，量完关 DBG_PUMP_ADC_PRINT */
+		alarm_poll();                /* 滤芯/缺水：1s×3≈3s 确认报警与恢复 */
+		pump_absent_detect_poll();   /* 泵 0x10：缺泵 V<0.18 x5；V>0.25 x5恢复 */
+		vTaskDelay(1000);
+	}
 }
 
+/* 校准结束后立刻按缓存重量刷新一次 % 并上报（空载%可为0，也要清 flag） */
+void cal_update(void)
+{
+	LED_Weight_Check();
+	mcu_dp_value_update(DPID_REMAIN_WATER_PER, percent_dp_value());
+	cal_update_percent_flag = 0;
+}
 
+/*
+ * 饮水任务：称重/清洗中不采。缺水、无滤芯仍采。周期 500ms。
+ * 采样节拍由 DRINK_ALG_VER 决定（V8=2s / V9=5s）。
+ */
+extern uint8_t s_is_stable;
+extern volatile uint32_t g_hx_dout_to_cnt;
+void vTaskTest(void* pvParameters)
+{
+	while(1) {
+		if(cal_update_percent_flag == 1) {
+			cal_update();
+		}
+		{
+			static uint8_t last_drink_gate = 0xFF;
+			static uint8_t hb_div = 0;
+			uint8_t drink_gate = 0;
 
-
-
-
+			if(Calc_flag != _Cali_Null) {
+				drink_gate = 1;
+			} else if(clean_state != WATERPUR_IDLE) {
+				drink_gate = 2;
+			}
+#if DBG_DRINK_PRINT
+			if(drink_gate != last_drink_gate) {
+				printf("[DRINK] gate=%u (0=run 1=cali 2=clean)\r\n",
+				       (unsigned)drink_gate);
+				last_drink_gate = drink_gate;
+			}
+			/* ~10s 心跳：HB 停 → 卡在本圈采样；HB 有但无 DRINK → gate/!ready/!stb */
+			if(++hb_div >= 20u) {
+				hb_div = 0;
+				printf("[HB] gate=%u ready=%u stb=%u mode=%u clean=%u cali=%u hx_to=%lu ver=%d\r\n",
+				       (unsigned)drink_gate,
+				       (unsigned)g_weight_calibration_ready,
+				       (unsigned)s_is_stable,
+				       (unsigned)key_mach_flag,
+				       (unsigned)clean_state,
+				       (unsigned)Calc_flag,
+				       (unsigned long)g_hx_dout_to_cnt,
+				       (int)DRINK_ALG_VER);
+			}
+#endif
+			if(drink_gate != 0) {
+				vTaskDelay(500);
+				continue;
+			}
+		}
+		if(g_weight_calibration_ready && !s_is_stable)
+		{
+				 check_device_stable();
+		}
+		else if(g_weight_calibration_ready && s_is_stable)
+		{
+			new_drink_detection();
+		}
+#if DBG_DRINK_PRINT
+		{
+			static uint8_t told_nready = 0;
+			if(!g_weight_calibration_ready) {
+				if(!told_nready) {
+					printf("[DRINK] skip !ready\r\n");
+					told_nready = 1;
+				}
+			} else {
+				told_nready = 0;
+			}
+		}
+#endif
+		
+		vTaskDelay(500);
+	}
+}

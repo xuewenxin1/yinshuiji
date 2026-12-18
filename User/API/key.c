@@ -1,290 +1,315 @@
 #include "key.h"
 #include "WaterPump.h"
 #include "HX710C.h"
+#include "Aip33624.h"
 
-u8 key_flag;    //按键标志位
-u8 Key_Value;    //存储按键键值
+uint8_t key_flag;    //按键标志位
+uint8_t Key_Value;    //存储按键键值
+
 /***************按键引脚初始化*****************/
 void Key_Init(void)
 {
 	GPIO_Config_T gpioConfig;
 	RCM_EnableAHBPeriphClock(RCM_AHB_PERIPH_GPIOB);
 	gpioConfig.mode = GPIO_MODE_IN;
-  gpioConfig.pupd = GPIO_PUPD_PD;
-  gpioConfig.pin = GPIO_PIN_4;
-  GPIO_Config(GPIOB, &gpioConfig);
+    gpioConfig.pupd = GPIO_PUPD_PD;
+    gpioConfig.pin = GPIO_PIN_4;
+    GPIO_Config(GPIOB, &gpioConfig);
 	
 }
 
 /*********************读取按键键值，返回键值***************/
-u8 Key_GetSate(void)
+uint8_t Key_GetSate(void)
 {
-		return (!GPIO_ReadInputBit(GPIOB,GPIO_PIN_4));
+	return (!GPIO_ReadInputBit(GPIOB,GPIO_PIN_4));
 }
 
 
-/*****************************读取当前按键状态****************/
+#define T_DEBOUNCE     2       // 40ms消抖（20ms*2）
+#define T_LONG_PRESS   180     // 5000ms长按（20ms*250）— 重置设备
+#define TIMEOUT_MS     100     // 2000ms超时（20ms*100）
+
 unsigned char key_driver(void) 
 {     
     static unsigned char key_state = 0;
-    static unsigned int  key_time = 0;
-    unsigned char key_press, key_return; 
-
-    key_return = N_KEY;                         //  清除 返回按键值
-    key_press = Key_GetSate();                      //  读取当前键值
-    switch (key_state)     
+    static unsigned int key_time = 0;
+    unsigned char key_press, key_return = N_KEY;
+ 
+    key_press = Key_GetSate();  // 读取按键状态
+    
+    switch (key_state) 
     {       
-        case KEY_STATE_0:                       //  按键状态0：判断有无按键按下
-            if (!key_press)                     //  有按键按下
-            {
-                key_time = 0;                   //  清零时间间隔计数
-                key_state = KEY_STATE_1;        //  然后进入 按键状态1
-            }        
-            break;
-        case KEY_STATE_1:                       //  按键状态1：软件消抖（确定按键是否有效，而不是误触）。按键有效的定义：按键持续按下超过设定的消抖时间。
-            if (!key_press)                     
-            {
-                key_time++;                     //  一次10ms
-                if(key_time>=5)   //  消抖时间为：SINGLE_KEY_TIME*10ms = 30ms;
-                {
-                    key_state = KEY_STATE_2;    //  如果按键时间超过 消抖时间，即判定为按下的按键有效。按键有效包括两种：单击或者长按，进入 按键状态2， 继续判定到底是那种有效按键
-                }
-            }         
-            else key_state = KEY_STATE_0;       //  如果按键时间没有超过，判定为误触，按键无效，返回 按键状态0，继续等待按键
-            break; 
-        case KEY_STATE_2:                       //  按键状态2：判定按键有效的种类：是单击，还是长按
-            if(key_press)                       //  如果按键在 设定的长按时间 内释放，则判定为单击
-            { 
-                 key_return = S_KEY;            //  返回 有效按键值：单击
-                 key_state = KEY_STATE_0;       //  返回 按键状态0，继续等待按键
-            } 
-            else
-            {
-                key_time++;                     
-
-                if(key_time >= 135)   //  如果按键时间超过 设定的长按时间, 则判定为 长按
-                {
-                    key_return = L_KEY;         //  返回 有效键值值：长按
-                    key_state = KEY_STATE_3;    //  去状态3，等待按键释放
-                }
+        case 0:  // 等待按键按下
+            if (key_press == 0) 
+            {  // 按键按下
+                key_time = 0;
+                key_state = 2;
             }
             break;
-			 case KEY_STATE_3:   
-						if(key_press)                       //  如果按键在 设定的长按时间 内释放，则判定为单击
-            { 
-                 key_state = KEY_STATE_0;       //  返回 按键状态0，继续等待按键
-            } 
-						break;
-			 default:
-                 key_state = KEY_STATE_0;   
-					break;
-		}
-		return key_return;
-}           
+            
+        case 2:  // 按键有效按下，检测长按
+            if (key_press == 0) {  // 仍然按下
+                key_time++;
+                if (key_time >= T_LONG_PRESS) {  // 达到长按时间
+                    key_return = L_KEY;
+                    key_state = 3;  // 进入等待释放状态
+                }
+            } else {  // 按键释放
+                key_return = S_KEY;  // 短按
+                key_state = 0;
+            }
+            break;
+            
+        case 3:  // 长按已触发，等待释放
+            if (key_press == 1) {  // 按键释放
+                key_state = 0;  // 返回初始状态
+            }
+            break;
+            
+        default:
+            key_state = 0;
+            break;
+    }
+    
+    return key_return;
+}
 
-/*********************读取当前按键模式*********************/
-u8 key_read(void)                             
+uint8_t key_read(void)                             
 { 
-	static unsigned char key_state1=0, key_time1=0;
-	unsigned char key_return,key_temp;
+    static uint8_t click_cnt = 0;         // 点击计数
+    static uint16_t timer_cout = 0;       // 计时器（20ms单位）
+    uint8_t key_val, result = N_KEY;      // 每次调用时初始化result
 
-	key_return = N_KEY;                         //  清零 返回按键值
-
-	key_temp = key_driver();                    //  读取键值
-
-	switch(key_state1) 
-	{         
-			case KEY_STATE_0:                       //  按键状态0：等待有效按键（通过 key_driver 返回的有效按键值）
-					if (key_temp == S_KEY )             //  如果是[单击]，不马上返回单击按键值，先进入 按键状态1，判断是否有[双击]的可能
-					{ 
-							 key_time1 = 0;                 //  清零计时
-							 key_state1 = KEY_STATE_1; 
-					}             
-					else                                //  如果不是[单击]，直接返回按键值。这里的按键值可能是：[长按]，[无效按键]
-					{
-							 key_return = key_temp;         //  返回 按键值
-					}
-					break;
-
-			case KEY_STATE_1:                       //  按键状态1：判定是否有[双击]
-					if (key_temp == S_KEY)              //  有[单击]后，如果在 设定的时间间隔（） 内，再次有[单击]，则为[双击]，但是不马上返回 有效按键值为[双击]，先进入 按键状态2，判断是否有[三击]
-					{
-							key_time1 = 0;                  //  清零 时间间隔
-							key_state1 = KEY_STATE_2;       //  改变 按键状态值
-					} 
-					else                                //  有[单击]后，如果在 设定的时间间隔（）内，没有[单击]出现，则判定为 [单击]
-					{
-							key_time1++;                    //  计数 时间间隔
-							if(key_time1 >= 35)   //  超过 时间间隔
-							 { 
-									key_return = S_KEY;         //  返回 有效按键：[单击]
-									key_state1 = KEY_STATE_0;   //  返
-					
-							 }              
-					 }              
-					 break; 
-
-			case KEY_STATE_2:                       // 按键状态2：判定是否有[三击]
-					if (key_temp == S_KEY)              // 有[双击]后，如果在 设定的时间间隔（） 内，再次有[单击]，则为[三击]，由于这里只扩展到[三击]，所以马上返回 有效按键值为[三击]
-					{
-							key_time1 = 0;                  // 清零 时间间隔
-							key_state1 = KEY_STATE_3;       // 改变按键状态值 
-					} 
-					else                                // 有[双击]后，如果在 设定的时间间隔（）内，没有[单击]，则判定为 [双击]
-					{
-							key_time1++;                    // 计数 时间间隔
-							if(key_time1 >= 35)   // 超过 时间间隔
-							 { 
-										key_return = D_KEY;       // 返回 有效按键：[双击]
-										key_state1 = KEY_STATE_0; // 返回 按键状态0，等待新的有效按键
-							 }
-					 }
-					 break; 
-
-			case KEY_STATE_3:                       // 按键状态3：等待按键释放
-					if (key_temp == S_KEY)              // 有[三击]后，如果在 设定的时间间隔（） 内，再次有[单击]，则为[四击]，马上返回有效按键值为[四击]，
-					{ 
-							 key_return = Q_KEY;            // 返回 有效按键：[四击]
-							 key_state1 = KEY_STATE_4;      // 返回 按键状态0，等待新的有效按键
-					} 
-					else                                
-					{                                   // 有[三击]后，如果在 设定的时间间隔（）内，没有[单击]，则判定为 [三击]                 
-							key_time1++;                    // 计数 时间间隔
-							if(key_time1 >= 35)   // 超过 时间间隔
-							 { 
-										key_return = T_KEY;       // 返回 有效按键：[三击]
-										key_state1 = KEY_STATE_0; // 返回 按键状态0，等待新的有效按键
-							 }              
-					 }             
-					 break; 
-					 
-			case KEY_STATE_4:                       // 按键状态3：等待按键释放
-					if (key_temp == S_KEY)              // 有[三击]后，如果在 设定的时间间隔（） 内，再次有[单击]，则为[四击]，马上返回有效按键值为[四击]，
-					{ 
-							 key_return = F_KEY;            // 返回 有效按键：[五击]
-							 key_state1 = KEY_STATE_0;      // 返回 按键状态0，等待新的有效按键
-					} 
-					else                                
-					{                                   // 有[三击]后，如果在 设定的时间间隔（）内，没有[单击]，则判定为 [三击]                 
-							key_time1++;                    // 计数 时间间隔
-							if(key_time1 >= 35)        // 超过 时间间隔
-							 { 
-										key_return = Q_KEY;       // 返回 有效按键：[四击]
-										key_state1 = KEY_STATE_0; // 返回 按键状态0，等待新的有效按键
-							 }              
-					 }             
-					 break; 
-			default:                                //  特殊情况：key_state是其他值得情况，清零key_state。这种情况一般出现在 没有初始化key_state，第一次执行这个函数的时候
-					key_state1 = KEY_STATE_0;
-					break;
-	}
-
-	return  key_return;                        // 返回 按键值
-}
-
-//放到定时器中断里 ，定时器每10ms调用一次
-void Key_Tick(void)				
-{
-	if(KEy_Tick>=1)             //  每过10ms标志位 置1用于按键检测 
-	{
-		key_flag = 1;
-		KEy_Tick=0;
-	}
+    key_val = key_driver();          // 获取按键状态
+    
+    // 长按直接返回L_KEY，并清空连击计数
+    if (key_val == L_KEY) {
+        result = L_KEY;
+        click_cnt = 0;
+        timer_cout = 0;
+        return result;
+    }
+    
+    // 处理短按事件（但不立即返回，等待可能的连击）
+    if (key_val == S_KEY) 
+    {
+        click_cnt++;
+        
+        // 如果这是第一次按下，启动计时器
+        if (click_cnt == 1) {
+            timer_cout = 0;
+        }
+    }
+    
+    // 处理连击和超时逻辑
+    if (click_cnt > 0) {
+        timer_cout++;
+        
+        // 检查是否达到3次连击（在超时时间内）
+        if (click_cnt >= 3) {
+            result = F_KEY;  // 返回连击事件
+            click_cnt = 0;
+            timer_cout = 0;
+            return result;
+        }
+        
+        // 检查是否超时
+        if (timer_cout >= TIMEOUT_MS) {
+            // 超时后，如果有1次点击，返回短按
+            if (click_cnt == 1) {
+                result = S_KEY;
+            }
+            // 2次点击不返回任何事件
+            else {
+                result = N_KEY;
+            }
+            
+            click_cnt = 0;
+            timer_cout = 0;
+            return result;
+        }
+    }
+    
+    // 如果没有按键事件且没有连击计数，返回N_KEY
+    return result;
 }
 
 
+uint8_t switch_1_flag =0;   //开关按键标志位
 
-u8 switch_1_flag =0;   //开关按键标志位
-void Key_button(void)
+uint8_t  SKey_num =0;    //WiFi重置标志位
+uint8_t  key_mach_flag = Null_Mode;     /* 上电后由 Flash 恢复；无效则默认感应 */
+
+/* 合法出水模式：持续/间歇/感应；否则回默认感应 */
+uint8_t work_mode_sanitize(uint8_t m)
 {
-	if(switch_1_flag == 0)         //开关按钮
-	{
-		KEY_Guess();
+	if(m == continue_Mode || m == interval_Mode || m == induction_Mode) {
+		return m;
 	}
-	else
-	{
-		PUMP_stop();
-	}
-
-
-}
-void KEY_Guess(void)    
-{
-		if(key_flag)
-		{
-				key_flag = 0;        //判断要不要进入
-				Check_Pump_Water_state(); //按键模式程序
-		}
+	return induction_Mode;
 }
 
-
-
-u8 Key_stat = ON_state;  //初始为开机状态     开关机切换状态标志位
-
-u8  Key_WIFI_flag =0;    //WiFi重置标志位
-u8  key_mach_flag = continuity_Mode;  //模式切
-
-
-u8 Key_mach(void)    //开关机状态
+void work_mode_apply_restored(void)
 {
-	Key_Value =	key_read();   //读取键值
-//	printf("state = %d,value = %d\r\n",Key_stat,Key_Value);
+	key_mach_flag = work_mode_sanitize(key_mach_flag);
+	if(key_mach_flag == interval_Mode) {
+		interval_state = 1;
+		interval_tick = 0;
+	}
+}
+
+uint32_t last_short_press_timestamp = 0; // 上一次短按的时间戳（以20ms为单位）
+uint32_t current_timestamp = 0;         // 当前时间戳（20ms单位）
+uint32_t time_diff = 0;
+extern uint8_t LED_NUM_VALL_flag;
+
+static void key_wifi_reset(void)
+{
+	USART1_Init();
+	wifi_protocol_init();
+	WIFI_EN(1);
+	delay_ms(1000);
+	mcu_reset_wifi();
+	delay_ms(100);
+	WIFI_EN(1);
+	delay_ms(100);
+}
+
+/* 长按 5s：清本地数据 + 重置配网；紫灯提示后恢复正常灯带 */
+void key_factory_reset_device(void)
+{
+	filter_time = 30;
+	Pure_time = 90;
+	Clear_time_report = 30;
+	consumable_on_reset();
+
+	weight_factory_reset_cali();
+	key_mach_flag = induction_Mode;
+	interval_tick = 0;
+	interval_state = 1;
+	/* CHANGE(Flash 事件落盘)：出厂只擦区，不写默认包；上电无标记则走默认值。 */
+	Write_flag = 0;
+	cal_update_percent_flag = 1;
+
+	Night_Mode[0].night_state = 0;
+	Night_Mode[0].led_mode = 1;
+	Night_Mode[0].start_hour = 0;
+	Night_Mode[0].start_min = 0;
+	Night_Mode[0].end_hour = 0;
+	Night_Mode[0].end_min = 0;
+	report_night_Raw();
+	mcu_dp_enum_update(DPID_WORK_MODE, key_mach_flag);
+	Start_min = 0;
+	End_min = 0;
+	night_change_flag = 1;
+ 	//给模组发重置
+	wifi_uart_write_frame(Factory_settings_reset, MCU_TX_VER, 0);
 	
-	switch (Key_stat)
-	{
-		case ON_state:             //开机状态
-			{
-				if(Key_Value == L_KEY)       //长按
-				{
-					Key_stat = OFF_state;            //开关机状态切换
-					GPIO_SetBit(GPIOB, GPIO_PIN_5);   //WIFi指示灯关
-				}
-				else if(Key_Value == S_KEY )    //单按
-				{
-					if(key_mach_flag == continuity_Mode)
-					{
-						 mcu_dp_enum_update(DPID_WORK_MODE,1);  //上报间歇模式
-						key_mach_flag =interval_Mode;		 
-					}
-					else if(key_mach_flag == interval_Mode)
-					{
-						mcu_dp_enum_update(DPID_WORK_MODE,0); //上报持续模式
-						key_mach_flag =continuity_Mode; 
-					}
-					else
-						break;
-//					key_mach_flag = (key_mach_flag == 0) ? 1 : 0;      //单击模式切换
-				}
-				else if(Key_Value == F_KEY)                            //连按5次
-						Key_WIFI_flag = 1;                           // 网络重置标志位
-				else
-					break;
-			}
-		break;
-		case OFF_state:                             //关机状态
-			{
-				if(Key_Value == L_KEY)
-				{
-					Key_stat = ON_state;          //切换开机
-					GPIO_ClearBit(GPIOB, GPIO_PIN_5);  //WIFi指示灯开
-				}
-				else if(Key_Value == F_KEY) 					//关机状态连按5次
-				{
-					mcu_reset_wifi();    //重置wifi
-					delay_ms(1000);
-					again_flash_Save(0,0);
-					NVIC_SystemReset();                  //系统复位  
-				}
-				else 
-					break;
-			}
-		break;
-	default:
-//			Key_stat = OFF_state;         //其他情况为关机   
-		break;
-	}
-return Key_stat;
+
+	LED_Hint_Purple_Ms(2000);
+	/* 有故障→红闪；无故障→蓝黄水位（现场重判霍尔/水位，不靠边沿） */
+	wifi_uart_write_frame(Factory_settings_reset, MCU_TX_VER, 0);
+	key_wifi_reset();
+	LED_Rearm_From_Alarm_State();
 }
+
+void Key_Check(void)
+{
+	Key_Value = key_read();
+
+	current_timestamp++;
+	if(current_timestamp == 0xFFFFFFFF)
+	{
+		current_timestamp = 0;
+		last_short_press_timestamp = 0;
+	}
+
+	if(clean_state != WATERPUR_IDLE)
+	{
+		return;
+	}
+	
+	switch(Key_Value)
+	{
+		case S_KEY:
+			if(current_alarm_status != 0)
+			{
+				break;
+			}
+			time_diff = current_timestamp - last_short_press_timestamp;
+			if(last_short_press_timestamp == 0 || time_diff >= 50)
+			{
+				last_short_press_timestamp = current_timestamp;
+				if(key_mach_flag == interval_Mode)
+				{
+					PUMP_MODE_TURN(induction_Mode);
+					mcu_dp_enum_update(DPID_WORK_MODE, 2);
+				}
+				else
+				{
+					/* 感应/持续等：短按切到间歇 */
+					PUMP_MODE_TURN(interval_Mode);
+					mcu_dp_enum_update(DPID_WORK_MODE, 1);
+				}
+			}
+			break;
+
+		case F_KEY:
+			key_wifi_reset();
+			last_short_press_timestamp = 0;
+			break;
+
+		case L_KEY:
+			key_factory_reset_device();
+			last_short_press_timestamp = 0;
+			break;
+
+		default:
+			break;
+	}
+}
+
+
+void PUMP_MODE_TURN(uint8_t state)      //用来切换时停滞一下
+{
+	/* 出水模式真正切换：与校准/清洗相同，清饮水窗并重新稳定，避免切泵误报喝 */
+	if((state != key_mach_flag) &&
+	   ((state == continue_Mode) || (state == interval_Mode) ||
+	    (state == induction_Mode))) {
+		reset_device_stable();
+	}
+
+		switch(state)
+		{
+			case continue_Mode:
+				PUMP_POWER(0);
+				delay_ms(1000);
+				key_mach_flag = continue_Mode;  //持续模式
+				Write_flag = 1; /* CHANGE(Flash 事件落盘)：模式切换结束，下一秒任务写入 */
+			break;
+			case interval_Mode:
+				PUMP_POWER(0);
+				delay_ms(1000);
+				interval_state = 1;
+				interval_tick = 0;
+				key_mach_flag = interval_Mode;     //间歇模式
+				Write_flag = 1;
+				break;
+			case induction_Mode:
+				PUMP_POWER(0);
+				delay_ms(1000);
+				key_mach_flag = induction_Mode;     //感应模式
+				Write_flag = 1;
+			break;
+			default :
+				break ;	
+		}
+
+
+}
+
+
+
 
 
 

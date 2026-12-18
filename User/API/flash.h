@@ -20,19 +20,20 @@ extern unsigned char nbuff_AAAA[];
 #define APP1  0x1800
 #define APP2  0x8C00
 #define UPFLAG1 0x1000
-#define USER_DATA 0x1400  
-
-
+#define USER_DATA 0x1400
+/* è€—æç‹¬ç«‹é¡µï¼šbootloader çº¦åˆ° 0x0B24ï¼ŒUPFLAG åœ¨ 0x1000ï¼Œä¸­é—´ 0x0C00 ç©ºé—² 1K */
+#define CONSUMABLE_DATA_OFF 0x0C00
 
 #define APP1ADDR (FLASH_BASE_ADDR + APP1)    // 0x08001800
 #define APP2ADDR (FLASH_BASE_ADDR + APP2)   // 0x08008C00
 #define UPFLAGADDR   (FLASH_BASE_ADDR + UPFLAG1)   // 0x08001000
 #define User_Data  (FLASH_BASE_ADDR + USER_DATA)  //0x08001400
+#define Consumable_Data (FLASH_BASE_ADDR + CONSUMABLE_DATA_OFF) /* 0x08000C00 */
 
 
 
-void WriteFlash(uint32_t address,uint8_t *pBuffer,uint32_t Numlengh);//FLASHµÄ8Î»µÄĞ´Èëº¯Êı
-int EarseFlash_1K(uint32_t address);//²Á³ı1K´óĞ¡µÄFlash
+void WriteFlash(uint32_t address,uint8_t *pBuffer,uint32_t Numlengh);//FLASHçš„
+int EarseFlash_1K(uint32_t address);//æ“¦é™¤1Kå¤§å°çš„Flash
 //unsigned int Updater_copyFlash(void *dest,void *src,unsigned int size);
 uint32_t ReadFlashTest(uint32_t addr);
 float ReadFlash(uint32_t addr);

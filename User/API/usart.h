@@ -22,7 +22,7 @@ int fputc(int ch, FILE* f);
 
 int fputc1(int ch, FILE* f);
 
-void USART_Write(int dat);
+void USART_Write(uint8_t dat);
 
 #ifdef __cplusplus
 }

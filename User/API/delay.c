@@ -1,9 +1,6 @@
 #include "delay.h"
 
-
-
-
-void delay_us(u32 xus)
+void delay_us(uint32_t xus)
 {
 	while(xus--)
 	{
