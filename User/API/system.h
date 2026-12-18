@@ -77,7 +77,7 @@
 #define         VOICE_TEST_CMD                  0x63                            //语音模组音频产测
 #define         VOICE_AWAKEN_TEST_CMD           0x64                            //语音模组唤醒产测
 #define         VOICE_EXTEND_FUN_CMD            0x65                            //语音模组扩展功能
-
+#define         Factory_settings_reset          0xF4                            //恢复出场设置
 
 //=============================================================================
 #define MCU_RX_VER              0x00                                            //模块发送帧协议版本号

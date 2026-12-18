@@ -33,12 +33,13 @@
 ******************************************************************************/
 #define PRODUCT_KEY "fjg6sy6dhhmjetaz"    //开发平台创建产品后生成的16位字符产品唯一标识
 
-#define MCU_VER "1.0.0"         //用户的软件版本,用于MCU固件升级,MCU升级版本需修改
+#define MCU_VER "1.0.81"         //用户的软件版本,用于MCU固件升级,MCU升级版本需修改
 
 /*  模块工作方式选择,只能三选一,推荐使用防误触模式  */
 #define CONFIG_MODE     CONFIG_MODE_DEFAULT             //默认工作模式
 //#define CONFIG_MODE     CONFIG_MODE_LOWPOWER            //安全模式 (低功耗配网方式)
-//#define CONFIG_MODE     CONFIG_MODE_SPECIAL             //防误触模式(特殊配网方式)
+//#define CONFIG_MODE     CONFIG_MODE_SPECIAL      
+//防误触模式(特殊配网方式) 
 
 /*  设置低功耗配网方式和特殊配网方式的配网模式打开时间,该宏处于注释状态将按三分钟处理,可以支持的设置数据范围: 3~10 分钟  */
 //#define CONFIG_MODE_DELAY_TIME    10         //配网模式打开时间 单位:分钟
@@ -67,7 +68,7 @@ MCU可调用mcu_api.c文件内的mcu_firm_update_query()函数获取当前MCU固
 如需要开启该功能,串口接收缓冲区会变大
 ******************************************************************************/
 #define         SUPPORT_MCU_FIRM_UPDATE                 //开启MCU固件升级功能(默认关闭)
-/*  Firmware package size selection  */
+/*  Firmware package size selection  */ 
 #ifdef SUPPORT_MCU_FIRM_UPDATE
 //#define PACKAGE_SIZE                   0        //包大小为256字节
 #define PACKAGE_SIZE                   1        //包大小为512字节
@@ -240,7 +241,7 @@ get_voice_state/set_voice_MIC_silence/set_speaker_voice/voice_test/voice_awaken_
 并在protocol.c文件open_module_time_serve_result函数内查看结果,
 open_module_time_serve_result内部有#err提示,完成函数后请删除该#err
 ******************************************************************************/
-//#define         MODULE_EXPANDING_SERVICE_ENABLE        //开启模块拓展服务功能
+#define         MODULE_EXPANDING_SERVICE_ENABLE        //开启模块拓展服务功能
 
 /******************************************************************************
                       20:MCU是否需要支持蓝牙相关功能
@@ -258,7 +259,7 @@ BLE_test_result内部有#err提示,完成函数后请删除该#err
           **此为自动生成代码,如在开发平台有相关修改请重新下载MCU_SDK**         
 ******************************************************************************/
 //告警信息(只上报)
-//备注:
+//备注: fault；缺水 0x04、缺泵 0x10、滤芯 0x80 分报，全无报 0。
 #define DPID_ALARM_INFO 101
 //到期提醒(只上报)
 //备注:
@@ -267,9 +268,11 @@ BLE_test_result内部有#err提示,完成函数后请删除该#err
 //备注:
 #define DPID_RESET_COMMAND 103
 //饮水时间(只上报)
-//备注:从高到低6个字节，分别对应年月日、时分，
+//备注:从高到低8个字节，分别对应年、月、日、时、分、饮水量
 //其中年占2个字节；
+//饮水量占用2个字节；
 //其余占用1个字节。
+//
 #define DPID_DRINK_TIME 104
 //猫咪信息(只上报)
 //备注:预留，暂定用20个字节代表猫咪编号（ID或名字），2个字节代表状态。
@@ -286,14 +289,15 @@ BLE_test_result内部有#err提示,完成函数后请删除该#err
 //校准_状态(可下发可上报)
 //备注:
 #define DPID_APP_CALI 109
-//校准状态(只上报)
-//备注:0校准完成；1校准失败。
-#define DPID_CALI_STATUS 110
+//今日饮水次数(只上报)
+//备注:
+#define DPID_DRINK_FREQUENCY 110
 //清洗模式过程状态标识(可下发可上报)
 //备注:
 #define DPID_CLEAN_STATUS 111
 //滤芯剩余时间(只上报)
 //备注:
+
 #define DPID_FILTER_REMAIN_TIME 112
 //清洗模式运行剩余时间(只上报)
 //备注:
@@ -301,10 +305,20 @@ BLE_test_result内部有#err提示,完成函数后请删除该#err
 //净水模块剩余时间(只上报)
 //备注:
 #define DPID_PURE_TIME_STILL 114
-//设备清洗剩余时间(只上报)
+//设备清洗剩余时间(只上报) —— 已屏蔽，不再上报 DP115
 //备注:
-#define DPID_CLEAR_REMAIN_TIME 115
-
+//#define DPID_CLEAR_REMAIN_TIME 115
+//剩余水量百分比(只上报)
+//备注:
+#define DPID_REMAIN_WATER_PER 116
+//夜间模式(可下发可上报)
+//备注:夜间模式共占用6个字节。协议解析如下：
+//夜间模式状态，占用1个字节，十进制转16进制，如，0对应关闭，1对应开启。‘
+//灯光模式，占用1个字节，十进制转16进制，0对应全灭，1对应低亮。
+//开始时间按照小时分钟格式，占用2个字节，分钟和小时，十进制转16进制，如22：50，转为16进制为1632，
+//结束时间按照小时分钟格式，占用2个字节，分钟和小时，十进制转16进制，如7：00，转为16进制为0700 ，
+#define DPID_NIGHT_MODE 117
+#define DPID_CLEAN_SWITCH 118
 
 /**
  * @brief  串口发送数据

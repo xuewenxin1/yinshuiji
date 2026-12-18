@@ -77,17 +77,16 @@
  * @note
  */
  
- void USART2_IRQHandler(void)
- {
-	 
-//	USART_Receive_Isr();
-//	 USART_Send_Isr();
- }
- 
+
  
 void USART1_IRQHandler(void)
 {
 	USART_Receive_Isr();
+}
+
+void USART2_IRQHandler(void)
+{
+	USART2_Receive_Isr();
 }
  
 void NMI_Handler(void)

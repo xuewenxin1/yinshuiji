@@ -101,12 +101,45 @@ void ADC_MultiChannelPolling(void)
     for (index = 0; index < ADC_CH_SIZE; index++)
     {
         voltage = (adcData[index] * 3.3) / 4095.0;
-
-        printf("ADC CH[%d] voltage = %.3f V\r\n", index, voltage);
     }
-    printf("\r\n");
 }
 
 
+float ADC_Cali_Water(void)
+{
+		float voltage;   
+		voltage = (adcData[1] * 3.3) / 4095.0;
+		voltage = voltage +0.3;
+	
+    return voltage;   
+}
+
+/* PA0：同一次锁 raw 再算 V（不加净水 +0.3） */
+void ADC_Pump_Sense_Read(uint16_t *raw_out, float *v_out)
+{
+	uint16_t raw = adcData[0];
+
+	if(raw_out != NULL) {
+		*raw_out = raw;
+	}
+	if(v_out != NULL) {
+		*v_out = ((float)raw * 3.3f) / 4095.0f;
+	}
+}
+
+float ADC_Pump_Sense_V(void)
+{
+	float v;
+
+	ADC_Pump_Sense_Read(NULL, &v);
+	return v;
+}
+
+void ADC_Pump_Sense_Debug_Poll(void)
+{
+#if DBG_PUMP_ADC_PRINT
+	/* 详细打印改在 pump_absent_detect_poll，避免与 Judge 任务重复刷屏 */
+#endif
+}
 
 

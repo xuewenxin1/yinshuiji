@@ -11,18 +11,18 @@ extern "C" {
 #include "Board.h"
 #include "stdio.h"
 
-
-
+extern uint8_t led_is_blink ;
+extern uint32_t Timer_Cont;
 void LED_Init(void);
-void WIFI_LED(u8 wifi_work_state);
+void WIFI_LED(uint8_t wifi_work_state);
 
-void WIFI_EN(u8 vall);
-void LED_Control(u8 val);
+void WIFI_EN(uint8_t vall);
+void LED_Control(uint8_t val);
 
 
 void LED_Blink(void);
 
-
+#define PWM_MAX_BRIGHTNESS  1000  // 最大亮度（如果周期是1000）,实际是关闭，因为低电平亮灯
 
 
 

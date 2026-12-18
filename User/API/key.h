@@ -5,64 +5,61 @@
 extern "C" {
 #endif
 
-#include "apm32f0xx_gpio.h"
-#include "apm32f0xx_eint.h"
-#include "apm32f0xx_misc.h"
-#include "apm32f0xx_syscfg.h"
-#include "Board.h"
 #include "stdio.h"
+#include "Board.h"
+#include "apm32f0xx_gpio.h"
+#include "apm32f0xx_misc.h"
+#include "apm32f0xx_eint.h"
+#include "apm32f0xx_rcm.h"
+#include "apm32f0xx_usart.h"
 #include "delay.h"
-#include "timer.h"
-#include "usart.h"
+#include "wifi.h"
 
-extern u8 Key_Value;
-extern u8 key_flag;
-extern u8 Key_stat;
 
-#define KEY_STATE_0    0
-#define KEY_STATE_1    1
-#define KEY_STATE_2    2
-#define KEY_STATE_3    3
-#define KEY_STATE_4    4
-
-enum ON_OFF_state         //开关机状态
+enum PUMP_Mode         //出水模式状态
 {
-	ON_state,       //开机状态
-	OFF_state      // 关机状态
-};
-
-
-enum Run_Mode         //开关机状态
-{
-	continuity_Mode = 0,       //持续模式
+	continue_Mode = 0,       //持续模式
 	interval_Mode,    			  // 间歇模式
+	induction_Mode,          //感应模式
 	clear_Mode,    					//清理模式
-	Null_Mode
+	Null_Mode,
 };
 
-extern u8 Key_WIFI_flag;
-extern u8 key_mach_flag;
-extern u8 switch_1_flag;
+
+//enum _Mode_state         //出水模式状态
+//{
+//	_continue_Mode = 0,       //持续模式
+//	_induction_Mode   ,       //感应模式
+//	_interval_Mode,    			  // 间歇模式
+//};
+
+
+
+extern uint8_t  SKey_num;    //WiFi重置标志位
+extern uint8_t key_mach_flag;
+extern uint8_t switch_1_flag;
+uint8_t work_mode_sanitize(uint8_t m);   /* 非法则回默认感应 */
+void work_mode_apply_restored(void);     /* 上电恢复后同步间歇计数等 */
+
 #define N_KEY       0      //没按
-#define S_KEY       1      //短按
-#define D_KEY       2      //双击
-#define T_KEY       3      //三击
-#define Q_KEY       4      //四击
-#define F_KEY       5      //五击
-#define L_KEY       10     //长按
+#define S_KEY       1      //短按：切换出水模式
+#define F_KEY       5      //连按3次：重置配网
+#define L_KEY       10     //长按5s：重置设备
+//#define D_KEY       2      //双击
+//#define T_KEY       3      //三击
+//#define Q_KEY       4      //四击
 
 
 
 
 
 void Key_Init(void);
-u8 Key_GetSate(void);
+uint8_t Key_GetSate(void);
 unsigned char key_driver(void);
-u8 key_read(void);
-void Key_Tick(void);
-u8 Key_mach(void);
-void Key_button(void);
-void KEY_Guess(void);
+uint8_t key_read(void);
+
+void Key_Check(void);
+void PUMP_MODE_TURN(uint8_t state);
 #ifdef __cplusplus
 }
 #endif

@@ -20,13 +20,6 @@
 由于MCU类型和编译环境多种多样，所以此代码仅供参考，用户请自行把控最终代码质量，
 涂鸦不对MCU功能结果负责。
 ******************************************************************************/
-
-/******************************************************************************
-                                移植须知:
-1:MCU必须在while中直接调用mcu_api.c内的wifi_uart_service()函数
-2:程序正常初始化完成后,建议不进行关串口中断,如必须关中断,关中断时间必须短,关中断会引起串口数据包丢失
-3:请勿在中断/定时器中断内调用上报函数
-******************************************************************************/
 #include "flash.h"
 #include "wifi.h"
 #include "usart.h"
@@ -38,6 +31,15 @@
 #include "LED.h"
 #include "HX710C.h"
 #include "timer.h"
+#include "Aip33624.h"
+/******************************************************************************
+                                移植须知:
+1:MCU必须在while中直接调用mcu_api.c内的wifi_uart_service()函数
+2:程序正常初始化完成后,建议不进行关串口中断,如必须关中断,关中断时间必须短,关中断会引起串口数据包丢失
+3:请勿在中断/定时器中断内调用上报函数
+******************************************************************************/
+
+
 
 #ifdef WEATHER_ENABLE
 /**
@@ -86,21 +88,23 @@ const char *weather_choose[WEATHER_CHOOSE_CNT] = {
 ******************************************************************************/
 const DOWNLOAD_CMD_S download_cmd[] =
 {
-  {DPID_ALARM_INFO, DP_TYPE_BITMAP},
+	{DPID_ALARM_INFO, DP_TYPE_BITMAP},
   {DPID_EXPIRE_INFO, DP_TYPE_BITMAP},
   {DPID_RESET_COMMAND, DP_TYPE_ENUM},
-  {DPID_DRINK_TIME, DP_TYPE_STRING},
+  {DPID_DRINK_TIME, DP_TYPE_RAW},
   {DPID_CAT_INFO, DP_TYPE_STRING},
   {DPID_WORK_MODE, DP_TYPE_ENUM},
   {DPID_SWITCH, DP_TYPE_BOOL},
   {DPID_WATER_QUANTITY, DP_TYPE_VALUE},
   {DPID_APP_CALI, DP_TYPE_ENUM},
-  {DPID_CALI_STATUS, DP_TYPE_BOOL},
   {DPID_CLEAN_STATUS, DP_TYPE_ENUM},
   {DPID_FILTER_REMAIN_TIME, DP_TYPE_VALUE},
   {DPID_CLEAN_TIME_LEFT, DP_TYPE_VALUE},
   {DPID_PURE_TIME_STILL, DP_TYPE_VALUE},
-  {DPID_CLEAR_REMAIN_TIME, DP_TYPE_VALUE},
+  /* {DPID_CLEAR_REMAIN_TIME, DP_TYPE_VALUE}, */ /* DP115 已屏蔽 */
+  {DPID_REMAIN_WATER_PER, DP_TYPE_VALUE},
+	{DPID_DRINK_FREQUENCY, DP_TYPE_VALUE},
+	{DPID_NIGHT_MODE, DP_TYPE_RAW},
 };
 
 
@@ -117,10 +121,7 @@ const DOWNLOAD_CMD_S download_cmd[] =
  */
 void uart_transmit_output(unsigned char value)
 {
-//    #error "请将MCU串口发送函数填入该函数,并删除该行"
     USART_Write(value);
-                                //串口发送函数
-
 }
 
 /******************************************************************************
@@ -147,27 +148,33 @@ void uart_transmit_output(unsigned char value)
  * @return Null
  * @note   此函数SDK内部需调用，MCU必须实现该函数内数据上报功能，包括只上报和可上报可下发型数据
  */
+//extern uint8_t current_alarm_status;
 void all_data_update(void)
 {
 //    #error "请在此处理可下发可上报数据及只上报数据示例,处理完成后删除该行"
-    /*
-    //此代码为平台自动生成，请按照实际数据修改每个可下发可上报函数和只上报函数
-    mcu_dp_fault_update(DPID_ALARM_INFO,当前告警信息); //故障型数据上报;
-    mcu_dp_fault_update(DPID_EXPIRE_INFO,当前到期提醒); //故障型数据上报;
-    mcu_dp_string_update(DPID_DRINK_TIME,当前饮水时间指针,当前饮水时间数据长度); //STRING型数据上报;
-    mcu_dp_string_update(DPID_CAT_INFO,当前猫咪信息指针,当前猫咪信息数据长度); //STRING型数据上报;
-    mcu_dp_enum_update(DPID_WORK_MODE,当前工作模式); //枚举型数据上报;
-    mcu_dp_bool_update(DPID_SWITCH,当前暂停按键); //BOOL型数据上报;
-    mcu_dp_value_update(DPID_WATER_QUANTITY,当前饮水量); //VALUE型数据上报;
-    mcu_dp_enum_update(DPID_APP_CALI,当前校准_状态); //枚举型数据上报;
-    mcu_dp_bool_update(DPID_CALI_STATUS,当前校准状态); //BOOL型数据上报;
-    mcu_dp_enum_update(DPID_CLEAN_STATUS,当前清洗模式过程状态标识); //枚举型数据上报;
-    mcu_dp_value_update(DPID_FILTER_REMAIN_TIME,当前滤芯剩余时间); //VALUE型数据上报;
-    mcu_dp_value_update(DPID_CLEAN_TIME_LEFT,当前清洗模式运行剩余时间); //VALUE型数据上报;
-    mcu_dp_value_update(DPID_PURE_TIME_STILL,当前净水模块剩余时间); //VALUE型数据上报;
-    mcu_dp_value_update(DPID_CLEAR_REMAIN_TIME,当前设备清洗剩余时间); //VALUE型数据上报;
 
-    */
+    //此代码为平台自动生成，请按照实际数据修改每个可下发可上报函数和只上报函数
+  
+//    mcu_dp_fault_update(DPID_EXPIRE_INFO,filter_time); //故障型数据上报;
+//    mcu_dp_raw_update(DPID_DRINK_TIME,当前饮水时间指针,当前饮水时间数据长度); //RAW型数据上报;
+//    mcu_dp_string_update(DPID_CAT_INFO,当前猫咪信息指针,当前猫咪信息数据长度); //STRING型数据上报;
+//    mcu_dp_enum_update(DPID_WORK_MODE,当前工作模式); //枚举型数据上报;
+//    mcu_dp_bool_update(DPID_SWITCH,当前暂停按键); //BOOL型数据上报;
+//    mcu_dp_value_update(DPID_WATER_QUANTITY,当前饮水量); //VALUE型数据上报;
+//    mcu_dp_enum_update(DPID_APP_CALI,当前校准_状态); //枚举型数据上报;
+//    mcu_dp_enum_update(DPID_CLEAN_STATUS,当前清洗模式过程状态标识); //枚举型数据上报;
+			/* 全量同步只推缓存 %，禁止在此重算（否则像实时刷新） */
+			mcu_dp_value_update(DPID_FILTER_REMAIN_TIME, filter_time);
+			mcu_dp_value_update(DPID_PURE_TIME_STILL, Pure_time);
+			/* DP115 已屏蔽：mcu_dp_value_update(DPID_CLEAR_REMAIN_TIME, Clear_time_report); */
+			mcu_dp_value_update(DPID_REMAIN_WATER_PER, percent_dp_value());
+			mcu_dp_enum_update(DPID_WORK_MODE,key_mach_flag);
+			mcu_dp_enum_update(DPID_SWITCH,switch_1_flag);
+			mcu_dp_bool_update(DPID_CLEAN_SWITCH,0); 
+			alarm_dp_report(current_alarm_status);
+			report_night_Raw(); /* 重连/全量同步：把本地夜晚设定推到 App */
+
+  
 }
 
 
@@ -192,19 +199,26 @@ static unsigned char dp_download_reset_command_handle(const unsigned char value[
     
     reset_command = mcu_get_dp_download_enum(value,length);
     switch(reset_command) {
-        case 0:                    
-					   filter_time = 30;               //净水模块时间清零
+        case 0:
+						Pure_time = 90;               //净水模块时间清零
+						mcu_dp_value_update(DPID_PURE_TIME_STILL, Pure_time);
+						consumable_on_reset();
         break;
         
-        case 1:         
-					Pure_time  = 30;          //滤芯清洗
+        case 1:
+						filter_time	= 30;        			 //滤芯清洗
+						mcu_dp_value_update(DPID_FILTER_REMAIN_TIME, filter_time);
+						consumable_on_reset();
         break;
         
-        case 2:        
-					Clear_time_report = 30;              //设备清洗
+        case 2:
+						Clear_time_report = 30;              //设备清洗
+						/* DP115 已屏蔽：mcu_dp_value_update(DPID_CLEAR_REMAIN_TIME, Clear_time_report); */
+						consumable_on_reset();
         break;
         
         default:
+    
         break;
     }
     
@@ -223,6 +237,9 @@ static unsigned char dp_download_reset_command_handle(const unsigned char value[
 返回参数 : 成功返回:SUCCESS/失败返回:ERROR
 使用说明 : 可下发可上报类型,需要在处理完数据后上报处理结果至app
 *****************************************************************************/
+
+
+
 static unsigned char dp_download_work_mode_handle(const unsigned char value[], unsigned short length)
 {
     //示例:当前DP类型为ENUM
@@ -230,19 +247,25 @@ static unsigned char dp_download_work_mode_handle(const unsigned char value[], u
     unsigned char work_mode;
     
     work_mode = mcu_get_dp_download_enum(value,length);
-    switch(work_mode) {
-        case 0:
-					key_mach_flag = continuity_Mode;    //持续模式
+    switch(work_mode) 
+	{
+       case continue_Mode:
+					mcu_dp_enum_update(DPID_WORK_MODE,0); //上报持续模式
+					PUMP_MODE_TURN(continue_Mode);		     //停滞1s
+					//SKey_num = 1;
         break;
 				
-        case 1:
-					key_mach_flag = interval_Mode;     //间歇模式
+        case interval_Mode:
+					mcu_dp_enum_update(DPID_WORK_MODE,1);  //上报间歇模式
+					PUMP_MODE_TURN(interval_Mode);		 		 //停滞1s
+					//SKey_num = 2;
         break;
-        	
-        case 2:
-					key_mach_flag = Null_Mode;   //清洗模式
-        break;
-        
+		
+		case induction_Mode:
+					mcu_dp_enum_update(DPID_WORK_MODE,2);  //上报感应模式
+					PUMP_MODE_TURN(induction_Mode);		 		 //停滞1s
+					//SKey_num = 2;
+        break;	 
         default:
         break;
     }
@@ -270,12 +293,16 @@ static unsigned char dp_download_switch_handle(const unsigned char value[], unsi
     unsigned char switch_1;
     
     switch_1 = mcu_get_dp_download_bool(value,length);
-    if(switch_1 == 0) {
+    if(switch_1 == 0) 
+	{
+			switch_1_flag = 1;  //暂停
+			SKey_num = 0;
+			Write_flag = 1; /* CHANGE(Flash 事件落盘)：暂停开关结束 */
         //bool off
-			switch_1_flag = 0;  //暂停
     }else {
+			switch_1_flag = 0;  //继续
+			Write_flag = 1; /* CHANGE(Flash 事件落盘)：暂停开关结束 */
         //bool on
-			switch_1_flag = 1;  //继续
     }
   
     //There should be a report after processing the DP
@@ -293,8 +320,12 @@ static unsigned char dp_download_switch_handle(const unsigned char value[], unsi
 返回参数 : 成功返回:SUCCESS/失败返回:ERROR
 使用说明 : 可下发可上报类型,需要在处理完数据后上报处理结果至app
 *****************************************************************************/
+extern uint8_t LED_NUM_VALL_flag;
+extern uint8_t LED_NUM_VALL;
+extern float Current_Water_weight;
 static unsigned char dp_download_app_cali_handle(const unsigned char value[], unsigned short length)
 {
+	
     //示例:当前DP类型为ENUM
     unsigned char ret;
     unsigned char app_cali;
@@ -302,27 +333,32 @@ static unsigned char dp_download_app_cali_handle(const unsigned char value[], un
     app_cali = mcu_get_dp_download_enum(value,length);
     switch(app_cali) {
         case 0:
-					Calc_flag = _Cali_start;
+							/* 解除互锁 + 装回近满载时微调 B → 显示≈100% */
+#if DBG_CALI_PRINT
+							printf("[CALI] DP ack(0)\r\n");
+#endif
+							cali_on_app_ack();
         break;
-        
+						
         case 1:
-					Calc_flag = _Cali_no_water;
+								if(uart_cali_is_active()) {
+									break;
+								}
+#if DBG_CALI_PRINT
+								printf("[CALI] DP start(1)\r\n");
+#endif
+								cali_mark_start();
+								Weight_Calibration_GateClear();
+								Calc_flag = _Cali_start;
         break;
         
-        case 2:
-					Calc_flag =_Cali_no_water_finish;
+        case 2:		
         break;
         
-        case 3:
-					Calc_flag =_Cali_full_water;    
+        case 3:					  
         break;
         
-        case 4:
-					Calc_flag =	_Cali_full_water_finish;
-        break;
-        
-        default:
-						Calc_flag =_Cali_Null;
+        default:			
         break;
     }
     
@@ -341,6 +377,11 @@ static unsigned char dp_download_app_cali_handle(const unsigned char value[], un
 返回参数 : 成功返回:SUCCESS/失败返回:ERROR
 使用说明 : 可下发可上报类型,需要在处理完数据后上报处理结果至app
 *****************************************************************************/
+uint8_t clean_module_flag = 0;
+extern uint8_t clean_state;
+extern uint8_t clean_first_flag;
+extern uint8_t clean_workstop_flag;
+extern uint8_t Storage_flag;
 static unsigned char dp_download_clean_status_handle(const unsigned char value[], unsigned short length)
 {
     //示例:当前DP类型为ENUM
@@ -348,6 +389,9 @@ static unsigned char dp_download_clean_status_handle(const unsigned char value[]
     unsigned char clean_status;
     
     clean_status = mcu_get_dp_download_enum(value,length);
+#if DBG_EVT_PRINT
+		printf("[CLEAN] dp_download_clean_status_handle ，clean_status = %d \r\n",clean_status);
+#endif
     switch(clean_status) {
         case 0:
         break;
@@ -356,16 +400,41 @@ static unsigned char dp_download_clean_status_handle(const unsigned char value[]
         break;
         
         case 2:
-					mcu_dp_enum_update(DPID_CLEAN_STATUS,0); //清洗失败上报;
-					Record_Mode();   
+#if DBG_EVT_PRINT
+						printf("[CLEAN] DP cancel\r\n");
+#endif
+						clean_module_flag = 0;
+						clean_first_flag = 1;
+						PUMP_WATERPUR(0);
+						Clear_tick = 0;
+						clean_workstop_flag = 0;
+						Record_Mode();
+						clean_exit_restore_led();
         break;
         
         case 3:
-					key_mach_flag = clear_Mode;   //开始清洗模式
-        break;
+						if(clean_state != WATERPUR_IDLE)
+						{
+							mcu_dp_enum_update(DPID_CLEAN_STATUS,0);
+						}
+						else
+						{
+#if DBG_EVT_PRINT
+							printf("[CLEAN] DP start\r\n");
+#endif
+							key_mach_flag = clear_Mode;
+							Save_Current_LED_Mode();
+							clean_first_flag = 1;
+							clean_module_flag = 1;
+							Clear_tick = 0; 	
+						}
+			
+        break;                                                
         
+		case 4:
+						Drink_pump = 1;
+		break;
         default:
-    
         break;
     }
     
@@ -377,8 +446,94 @@ static unsigned char dp_download_clean_status_handle(const unsigned char value[]
         return ERROR;
 }
 
+/*****************************************************************************
+函数名称 : dp_download_night_mode_handle
+功能描述 : 针对DPID_NIGHT_MODE的处理函数
+输入参数 : value:数据源数据
+        : length:数据长度
+返回参数 : 成功返回:SUCCESS/失败返回:ERROR
+使用说明 : 可下发可上报类型,需要在处理完数据后上报处理结果至app
+*****************************************************************************/
+struct night_mode Night_Mode[1];
+extern  uint8_t  LED_NUM_VALL_flag;
+extern uint8_t night_change_flag;
+extern uint16_t  mom_min;
+static unsigned char dp_download_night_mode_handle(const unsigned char value[], unsigned short length)
+{
+    unsigned char ret;
+    
+    if(value == NULL || length <6 )
+		{
+			return ERROR;
+		}
+    // 保存配置数据
+    Night_Mode[0].night_state = value[0];  // 0=关闭，非0=开启
+    Night_Mode[0].led_mode = value[1];     // 1=降低亮度，其他=灯光关闭
+    Night_Mode[0].start_hour = value[2];
+    Night_Mode[0].start_min = value[3];
+    Night_Mode[0].end_hour = value[4];
+    Night_Mode[0].end_min = value[5];
+    
+    // 计算时间参数
+    Start_min = Night_Mode[0].start_hour * 60 + Night_Mode[0].start_min;
+    End_min  = Night_Mode[0].end_hour * 60 + Night_Mode[0].end_min;
+    
+    /* 校准关灯期间只改设定，不刷灯；结束后 Rearm 按新设定恢复 */
+    if(Calc_flag == _Cali_Null)
+    {
+        if(Night_Mode[0].night_state == 0)
+        {
+            apply_daytime_mode();
+        }
+        else
+        {
+            RTC_TIME_T TimeStruct;
+            RTC_ReadTime(RTC_FORMAT_BIN, &TimeStruct);
+            mom_min = TimeStruct.hours * 60 + TimeStruct.minutes;
 
-
+            if(is_in_night_time())
+            {
+                if(Night_Mode[0].led_mode == 1)
+                {
+                    LED_ALL_Weakened();
+                    if(!is_red_led_flag && clean_state == WATERPUR_IDLE) {
+                        led_show_set(LED_SHOW_WATER);
+                    }
+                }
+                else
+                {
+                    if(is_red_led_flag || clean_state != WATERPUR_IDLE) {
+                        apply_night_off_mode();
+                    } else {
+                        night_led_enter_off();
+                    }
+                }
+            }
+            else
+            {
+                apply_daytime_mode();
+                if(!is_red_led_flag && clean_state == WATERPUR_IDLE) {
+                    led_show_set(LED_SHOW_WATER);
+                }
+            }
+        }
+        night_change_flag = 1;
+        LED_NUM_VALL_flag = 1;
+    }
+    else
+    {
+        night_change_flag = 1;
+        LED_NUM_VALL_flag = 0;
+    }
+    
+    // 上报处理结果
+    ret = mcu_dp_raw_update(DPID_NIGHT_MODE, value, length);
+    
+    if(ret == SUCCESS)
+        return SUCCESS;
+    else
+        return ERROR;
+}
 
 /******************************************************************************
                                 WARNING!!!                     
@@ -424,7 +579,10 @@ unsigned char dp_download_handle(unsigned char dpid,const unsigned char value[],
             //清洗模式过程状态标识处理函数
             ret = dp_download_clean_status_handle(value,length);
         break;
-
+				case DPID_NIGHT_MODE:
+            //夜间模式处理函数
+            ret = dp_download_night_mode_handle(value,length);
+        break;
         
         default:
         break;
@@ -461,10 +619,10 @@ unsigned char get_download_cmd_total(void)
  */
 void upgrade_package_choose(unsigned char package_sz)
 {
-		NVIC_DisableIRQRequest(TMR14_IRQn);
+   	NVIC_DisableIRQRequest(TMR14_IRQn);
 		NVIC_DisableIRQRequest(TMR3_IRQn);
 		NVIC_DisableIRQRequest(TMR6_IRQn);
-//    #error "请自行实现请自行实现升级包大小选择代码,完成后请删除该行"
+		NVIC_DisableIRQRequest(TMR17_IRQn);
     unsigned short send_len = 0;
     send_len = set_wifi_uart_byte(send_len, package_sz);
     wifi_uart_write_frame(UPDATE_START_CMD, MCU_TX_VER, send_len);
@@ -480,21 +638,20 @@ void upgrade_package_choose(unsigned char package_sz)
  */
 unsigned char mcu_firm_update_handle(const unsigned char value[],unsigned long position,unsigned short length)
 {
-//    #error "请自行完成MCU固件升级代码,完成后请删除该行"
-    if(length == 0) {
-        //固件数据发送完成
-      EarseFlash_1K(UPFLAGADDR);//清除系统标志位地址数据
+		if(length == 0)    //固件数据发送完成
+		{
+			EarseFlash_1K(UPFLAGADDR);//清除系统标志位地址数据
 			WriteFlash(UPFLAGADDR,nbuff_5555,4/4);//置系统升级标志位
 			NVIC_SystemReset(); //进行系统复位
-    }else {
-        //固件数据处理
+    }
+		else               //固件数据处理
+		{     
       if(position %1024 == 0)
 			{
 				EarseFlash_1K(APP2ADDR+position);//擦除指定地址的一页
 			}
 			WriteFlash(APP2ADDR+position,(uint8_t *)value,length);//写入指定的数据
-    }
-    
+   }
     return SUCCESS;
 }
 #endif
@@ -508,7 +665,7 @@ unsigned char mcu_firm_update_handle(const unsigned char value[],unsigned long p
  */
 void mcu_get_greentime(unsigned char time[])
 {
-    #error "请自行完成相关代码,并删除该行"
+  
     /*
     time[0] 为是否获取时间成功标志，为 0 表示失败，为 1表示成功
     time[1] 为年份，0x00 表示 2000 年
@@ -536,9 +693,7 @@ void mcu_get_greentime(unsigned char time[])
  */
 void mcu_write_rtctime(unsigned char time[])
 {
-//			RTC_DATE_T DateStruct;
-//			RTC_TIME_T TimeStruct;	
-//    #error "请自行完成RTC时钟写入代码,并删除该行"
+   
     /*
     Time[0] 为是否获取时间成功标志，为 0 表示失败，为 1表示成功
     Time[1] 为年份，0x00 表示 2000 年
@@ -550,10 +705,28 @@ void mcu_write_rtctime(unsigned char time[])
     Time[7] 为星期，从 1 开始到 7 结束，1代表星期一
    */
     if(time[0] == 1) {
-			RTC_Cali(time);          //时间校准
+					RTC_Cali(time);          //时间校准
+#if DBG_DAY_PRINT || DBG_EVT_PRINT
+					printf("[DAY] cloud_time ok %u-%02u-%02u %02u:%02u:%02u\r\n",
+					       (unsigned)(2000u + time[1]), (unsigned)time[2],
+					       (unsigned)time[3], (unsigned)time[4],
+					       (unsigned)time[5], (unsigned)time[6]);
+#endif
+					/* 读回 3 次与云端年月日一致才开耗材日结 */
+					if(RTC_Cali_Readback_OK(time, 3u) != 0u) {
+						consumable_rtc_synced();
+					}
+#if DBG_DAY_PRINT || DBG_EVT_PRINT
+					else {
+						printf("[DAY] cloud_time readback reject\r\n");
+					}
+#endif
     }else {
+#if DBG_DAY_PRINT || DBG_EVT_PRINT
+			printf("[DAY] cloud_time fail\r\n");
+#endif
 			Mcu_time = 0;
-																	//获取本地时钟数据出错,有可能是当前wifi模块未联网
+    
     }
 }
 #endif
@@ -570,7 +743,7 @@ void mcu_write_rtctime(unsigned char time[])
  */
 void wifi_test_result(unsigned char result,unsigned char rssi)
 {
-//    #error "请自行实现wifi功能测试成功/失败代码,完成后请删除该行"
+  
     if(result == 0) {
         //测试失败
         if(rssi == 0x00) {
@@ -667,17 +840,6 @@ void weather_data_user_handle(char *name, unsigned char type, const unsigned cha
         value_int = data[0] << 24 | data[1] << 16 | data[2] << 8 | data[3];
     }else if(type == 1) {
         my_strcpy(value_string, data);
-    }
-    
-    //注意要根据所选参数类型来获得参数值！！！
-    if(my_strcmp(name, "temp") == 0) {
-        printf("day:%d temp value is:%d\r\n", day, value_int);          //int 型
-    }else if(my_strcmp(name, "humidity") == 0) {
-        printf("day:%d humidity value is:%d\r\n", day, value_int);      //int 型
-    }else if(my_strcmp(name, "pm25") == 0) {
-        printf("day:%d pm25 value is:%d\r\n", day, value_int);          //int 型
-    }else if(my_strcmp(name, "condition") == 0) {
-        printf("day:%d condition value is:%s\r\n", day, value_string);  //string 型
     }
 }
 #endif
@@ -974,11 +1136,12 @@ unsigned char file_download_handle(const unsigned char value[],unsigned long pos
  * @return Null
  * @note   MCU需要自行实现该功能
  */
+extern void key_factory_reset_device(void);
 void open_module_time_serve_result(const unsigned char value[], unsigned short length)
 {
-    #error "请自行实现模块时间服务通知结果代码,完成后请删除该行"
+	
+   // #error "请自行实现模块时间服务通知结果代码,完成后请删除该行"
     unsigned char sub_cmd = value[0];
-    
     switch(sub_cmd) {
         case 0x01: { //子命令  打开模块时间服务通知
             if(0x02 != length) {
@@ -1062,12 +1225,10 @@ void open_module_time_serve_result(const unsigned char value[], unsigned short l
                     
                 break;
                 case 0x01:
+									break;
+								case 0x02:
                     //APP远程重置
-                    
-                break;
-                case 0x02:
-                    //APP恢复出厂重置
-                    
+                    key_factory_reset_device();
                 break;
                 default:break;
             }
@@ -1341,7 +1502,6 @@ ERR_EXTI:
     return;
 }
 #endif
-
 
 
 

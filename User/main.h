@@ -31,41 +31,7 @@
 extern "C" {
 #endif
 
-/** @addtogroup Examples
-  @{
-  */
-
-/** @addtogroup GPIO_Toggle
-  @{
-  */
-
-/** @defgroup GPIO_Toggle_Macros Macros
-  @{
-  */
-
-/**@} end of group GPIO_Toggle_Macros */
-
-/** @defgroup GPIO_Toggle_Enumerations Enumerations
-  @{
-  */
-
-/**@} end of group GPIO_Toggle_Enumerations */
-
-/** @defgroup GPIO_Toggle_Structures Structures
-  @{
-  */
-
-/**@} end of group GPIO_Toggle_Structures */
-
-/** @defgroup GPIO_Toggle_Variables Variables
-  @{
-  */
-
-/**@} end of group GPIO_Toggle_Variables */
-
-/** @defgroup GPIO_Toggle_Functions Functions
-  @{
-  */
+void task_led(uint8_t X);
 
 #ifdef __cplusplus
 }
